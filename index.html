@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Agrícola do Brasil</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        canvas {
+            transition: none !important;
+        }
+        .container {
+            max-width: 1800px;
+            margin: auto;
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        }
+        h1 {
+            text-align: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-size: 2.5em;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+        h1::before {
+            content: '🌾 ';
+            -webkit-text-fill-color: initial;
+        }
+        .file-loader {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            border: 2px dashed #667eea;
+        }
+        .file-loader label {
+            font-weight: 600;
+            margin-right: 10px;
+            color: #1a3b5d;
+        }
+        .file-loader label::before {
+            content: '📁 ';
+            font-size: 1.2em;
+        }
+        .file-loader input[type="file"] {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .file-loader input[type="file"]:hover {
+            border-color: #667eea;
+        }
+        .filters {
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            gap: 20px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+        .filters select, .filters button {
+            padding: 10px 15px;
+            font-size: 16px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background-color: #fff;
+            min-width: 200px;
+        }
+        .filters select {
+            cursor: pointer;
+        }
+        .charts-wrapper {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 20px;
+            transition: opacity 0.3s ease;
+        }
+        .chart-container {
+            position: relative;
+            height: 60vh;
+            width: 100%;
+            min-height: 400px;
+        }
+        .chart-container > canvas {
+            position: relative !important;
+            height: 100% !important;
+            width: 100% !important;
+        }
+        @media (max-width: 1024px) {
+            .charts-wrapper {
+                grid-template-columns: 1fr;
+            }
+        }
+        .loader {
+            text-align: center;
+            font-size: 1.2em;
+            color: #555;
+        }
+
+        /* KPI Cards */
+        .kpi-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .kpi-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+            color: white;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .kpi-card:nth-child(2) {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        .kpi-card:nth-child(3) {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+        .kpi-card:nth-child(4) {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        }
+        .kpi-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
+        }
+        .kpi-icon {
+            font-size: 2.5em;
+            opacity: 0.3;
+            position: absolute;
+            right: 20px;
+            top: 20px;
+        }
+        .kpi-label {
+            font-size: 0.9em;
+            opacity: 0.9;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .kpi-value {
+            font-size: 2.2em;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .kpi-trend {
+            font-size: 0.85em;
+            opacity: 0.9;
+        }
+
+        /* Section Headers */
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 30px 0 20px 0;
+            padding-bottom: 12px;
+            border-bottom: 3px solid #667eea;
+        }
+        .section-header::before {
+            content: '📊';
+            font-size: 1.5em;
+        }
+        .section-header h2 {
+            margin: 0;
+            color: #1a3b5d;
+            font-size: 1.5em;
+        }
+
+        /* Enhanced Filters */
+        .filter-group {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .filter-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85em;
+            color: #555;
+            font-weight: 500;
+        }
+        .filter-label::before {
+            font-size: 1.2em;
+        }
+        .filter-group:nth-child(1) .filter-label::before {
+            content: '🌎';
+        }
+        .filter-group:nth-child(2) .filter-label::before {
+            content: '🏘️';
+        }
+        .filter-group:nth-child(3) .filter-label::before {
+            content: '🌾';
+        }
+        .filter-badge {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            margin-left: 5px;
+        }
+        .filters select {
+            appearance: none;
+            background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23333' d='M6 9L1 4h10z'/%3E%3C/svg%3E") no-repeat right 15px center;
+            background-size: 12px;
+            padding-right: 40px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            transition: all 0.3s ease;
+        }
+        .filters select:hover {
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+            border-color: #667eea;
+        }
+        .filters select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        .filters button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+        .filters button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(102, 126, 234, 0.4);
+        }
+        .export-button {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+            padding: 10px 20px;
+            border-radius: 5px;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 16px;
+            min-width: 200px;
+            box-shadow: 0 4px 12px rgba(67, 233, 123, 0.3);
+        }
+        .export-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(67, 233, 123, 0.4);
+        }
+
+        /* Chart Animations */
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .chart-container {
+            animation: slideIn 0.5s ease-out;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            transition: box-shadow 0.3s ease;
+        }
+        .chart-container:hover {
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        }
+        .chart-container canvas {
+            transition: none !important;
+        }
+        .chart-container h3 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .chart-container h3::before {
+            content: '📈';
+            font-size: 1.2em;
+        }
+
+        /* Loading Spinner */
+        .loader {
+            position: relative;
+        }
+        .loader::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Section Separators */
+        .section-separator {
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #667eea, transparent);
+            margin: 40px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Painel Agrícola do Brasil (2000-2024)</h1>
+
+        <div class="file-loader">
+            <label for="csv-input">Ou selecione um arquivo CSV localmente:</label>
+            <input type="file" id="csv-input" accept=".csv">
+        </div>
+
+        <p id="loader" class="loader">Tentando carregar 'datos_agro_estructurados_con_estado.csv'...</p>
+
+        <!-- KPI Cards -->
+        <div class="kpi-container" id="kpi-container" style="display: none;">
+            <div class="kpi-card">
+                <div class="kpi-icon">🌾</div>
+                <div class="kpi-label">Total de Hectáreas</div>
+                <div class="kpi-value" id="kpi-total-area">0</div>
+                <div class="kpi-trend" id="kpi-area-trend">Cargando...</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon">🌎</div>
+                <div class="kpi-label">Estados</div>
+                <div class="kpi-value" id="kpi-estados">0</div>
+                <div class="kpi-trend">Registrados en el sistema</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon">🌽</div>
+                <div class="kpi-label">Cultivos Disponibles</div>
+                <div class="kpi-value" id="kpi-cultivos">0</div>
+                <div class="kpi-trend">Tipos diferentes</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-icon">📈</div>
+                <div class="kpi-label">Área 2024</div>
+                <div class="kpi-value" id="kpi-2024">0</div>
+                <div class="kpi-trend" id="kpi-2024-trend">Vs año anterior</div>
+            </div>
+        </div>
+
+        <div class="section-separator"></div>
+
+        <!-- Sección de Gráficos Base -->
+        <div class="section-header">
+            <h2>Panorama General</h2>
+        </div>
+
+        <!-- Filtro para gráficos base -->
+        <div class="filters" style="margin-bottom: 20px;">
+            <div class="filter-group">
+                <label class="filter-label">
+                    Filtrar por Cultivo
+                    <span class="filter-badge" id="base-cultivo-count">0</span>
+                </label>
+                <select id="base-cultivo-filter" disabled>
+                    <option value="">Todos los Cultivos</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Gráficos Base -->
+        <div class="charts-wrapper">
+            <div class="chart-container">
+                <h3 style="text-align: center; color: #1a3b5d; margin-bottom: 10px;">Histórico de Área Plantada</h3>
+                <canvas id="baseHistoryChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <h3 style="text-align: center; color: #1a3b5d; margin-bottom: 10px;">Top 5 Estados - 2024</h3>
+                <canvas id="baseTopStatesChart"></canvas>
+            </div>
+        </div>
+
+        <div class="section-separator"></div>
+
+        <!-- Sección de Análisis Detallado -->
+        <div class="section-header">
+            <h2>Análisis Detallado</h2>
+        </div>
+
+        <!-- Filtros para gráficos detallados -->
+        <div class="filters" style="margin-bottom: 20px;">
+            <div class="filter-group">
+                <label class="filter-label">
+                    Estado
+                    <span class="filter-badge" id="estado-count">0</span>
+                </label>
+                <select id="estado-filter" disabled>
+                    <option value="">Filtrar por Estado</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label class="filter-label">
+                    Município
+                    <span class="filter-badge" id="municipio-count">0</span>
+                </label>
+                <select id="municipio-filter" disabled>
+                    <option value="">Filtrar por Município</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label class="filter-label">
+                    Cultivo
+                    <span class="filter-badge" id="cultivo-count">0</span>
+                </label>
+                <select id="cultivo-filter" disabled>
+                    <option value="">Filtrar por Cultura</option>
+                </select>
+            </div>
+            <button id="reset-button">🔄 Limpiar Filtros</button>
+            <button class="export-button" id="export-button">📥 Exportar Datos</button>
+        </div>
+
+        <!-- Gráficos Filtrados -->
+        <div class="charts-wrapper" id="filtered-charts" style="display: none;">
+            <div class="chart-container">
+                <h3 id="filtered-history-title" style="text-align: center; color: #1a3b5d; margin-bottom: 10px;">Histórico Filtrado</h3>
+                <p id="no-data-message" class="loader" style="display: none; color: #e74c3c; font-weight: 500;">No hay información disponible para los filtros seleccionados.</p>
+                <canvas id="filteredHistoryChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <h3 id="filtered-bar-title" style="text-align: center; color: #1a3b5d; margin-bottom: 10px;">Desglose</h3>
+                <canvas id="filteredBarChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const baseCultivoFilter = document.getElementById('base-cultivo-filter');
+        const estadoFilter = document.getElementById('estado-filter');
+        const municipioFilter = document.getElementById('municipio-filter');
+        const cultivoFilter = document.getElementById('cultivo-filter');
+        const resetButton = document.getElementById('reset-button');
+        const exportButton = document.getElementById('export-button');
+        const fileInput = document.getElementById('csv-input');
+        const kpiContainer = document.getElementById('kpi-container');
+
+        const baseHistoryCanvas = document.getElementById('baseHistoryChart');
+        const baseTopStatesCanvas = document.getElementById('baseTopStatesChart');
+        const filteredHistoryCanvas = document.getElementById('filteredHistoryChart');
+        const filteredBarCanvas = document.getElementById('filteredBarChart');
+
+        const loader = document.getElementById('loader');
+        const noDataMessage = document.getElementById('no-data-message');
+        const filteredCharts = document.getElementById('filtered-charts');
+        const filteredHistoryTitle = document.getElementById('filtered-history-title');
+        const filteredBarTitle = document.getElementById('filtered-bar-title');
+
+        let baseHistoryChart;
+        let baseTopStatesChart;
+        let filteredHistoryChart;
+        let filteredBarChart;
+        let fullData = [];
+
+        const lineChartConfig = {
+            type: 'line',
+            data: { labels: [], datasets: [{ label: 'Área Plantada (Hectares)', data: [], borderColor: '#007bff', backgroundColor: 'rgba(0, 123, 255, 0.1)', borderWidth: 2, fill: true, tension: 0.1 }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: 750
+                },
+                scales: { y: { beginAtZero: true, title: { display: true, text: 'Área Plantada (Hectares)' } }, x: { title: { display: true, text: 'Ano' } } },
+                plugins: { tooltip: { mode: 'index', intersect: false } }
+            }
+        };
+
+        const barChartConfig = {
+            type: 'bar',
+            data: { labels: [], datasets: [{ label: 'Área Plantada (Hectares)', data: [], backgroundColor: ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6c757d'], borderWidth: 1 }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: {
+                    duration: 750
+                },
+                indexAxis: 'y',
+                scales: { x: { beginAtZero: true, title: { display: true, text: 'Área Plantada (Hectares)' } } },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { mode: 'index', intersect: false }
+                }
+            }
+        };
+
+        function aggregateDataByYear(data) {
+            const aggregated = {};
+            data.forEach(row => {
+                const year = row['Ano'];
+                const area = parseFloat(row['Area Plantada']);
+                if (year && !isNaN(area)) {
+                    aggregated[year] = (aggregated[year] || 0) + area;
+                }
+            });
+            const sortedYears = Object.keys(aggregated).sort((a, b) => a - b);
+            return { labels: sortedYears, values: sortedYears.map(year => aggregated[year]) };
+        }
+
+        function formatNumber(num) {
+            if (num >= 1000000) {
+                return (num / 1000000).toFixed(2) + 'M';
+            } else if (num >= 1000) {
+                return (num / 1000).toFixed(2) + 'K';
+            }
+            return num.toFixed(0);
+        }
+
+        function updateKPIs() {
+            // Total de hectáreas
+            let totalArea = 0;
+            fullData.forEach(row => {
+                const area = parseFloat(row['Area Plantada']);
+                if (!isNaN(area)) totalArea += area;
+            });
+
+            // Número de estados únicos
+            const estados = new Set(fullData.map(row => row.Estado).filter(e => e));
+
+            // Número de cultivos únicos
+            const cultivos = new Set(fullData.map(row => row.Cultivo).filter(c => c));
+
+            // Área 2024 y 2023 para calcular tendencia
+            let area2024 = 0;
+            let area2023 = 0;
+            fullData.forEach(row => {
+                const area = parseFloat(row['Area Plantada']);
+                if (!isNaN(area)) {
+                    if (row['Ano'] == '2024') area2024 += area;
+                    if (row['Ano'] == '2023') area2023 += area;
+                }
+            });
+
+            const trend = area2023 > 0 ? ((area2024 - area2023) / area2023 * 100) : 0;
+            const trendText = trend > 0 ? `↗ +${trend.toFixed(1)}%` : `↘ ${trend.toFixed(1)}%`;
+            const trendColor = trend > 0 ? '#43e97b' : '#f5576c';
+
+            // Actualizar UI
+            document.getElementById('kpi-total-area').textContent = formatNumber(totalArea);
+            document.getElementById('kpi-area-trend').textContent = `Desde 2000`;
+            document.getElementById('kpi-estados').textContent = estados.size;
+            document.getElementById('kpi-cultivos').textContent = cultivos.size;
+            document.getElementById('kpi-2024').textContent = formatNumber(area2024);
+            document.getElementById('kpi-2024-trend').innerHTML = `<span style="color: ${trendColor}">${trendText}</span> vs 2023`;
+
+            kpiContainer.style.display = 'grid';
+        }
+
+        function exportData() {
+            const selectedEstado = estadoFilter.value;
+            const selectedMunicipio = municipioFilter.value;
+            const selectedCultivo = cultivoFilter.value;
+
+            let dataToExport = fullData;
+            let filename = 'datos_agricolas';
+
+            if (selectedEstado || selectedMunicipio || selectedCultivo) {
+                if (selectedEstado) {
+                    dataToExport = dataToExport.filter(row => row.Estado === selectedEstado);
+                    filename += `_${selectedEstado}`;
+                }
+                if (selectedMunicipio) {
+                    dataToExport = dataToExport.filter(row => row.Município === selectedMunicipio);
+                    filename += `_${selectedMunicipio}`;
+                }
+                if (selectedCultivo) {
+                    dataToExport = dataToExport.filter(row => row.Cultivo === selectedCultivo);
+                    filename += `_${selectedCultivo}`;
+                }
+            }
+
+            // Convertir a CSV
+            const csv = Papa.unparse(dataToExport);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+
+            link.setAttribute('href', url);
+            link.setAttribute('download', `${filename}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function getTop5StatesByYear(data, year, cultivo = null) {
+            const stateAreas = {};
+            data.forEach(row => {
+                if (row['Ano'] == year && (!cultivo || row['Cultivo'] === cultivo)) {
+                    const estado = row['Estado'];
+                    const area = parseFloat(row['Area Plantada']);
+                    if (estado && !isNaN(area)) {
+                        stateAreas[estado] = (stateAreas[estado] || 0) + area;
+                    }
+                }
+            });
+
+            const sortedStates = Object.entries(stateAreas)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            return {
+                labels: sortedStates.map(s => s[0]),
+                values: sortedStates.map(s => s[1])
+            };
+        }
+
+        function getTop5Cultivos(data, estado = null) {
+            const cultivoAreas = {};
+            data.forEach(row => {
+                if (row['Ano'] == '2024' && (!estado || row['Estado'] === estado)) {
+                    const cultivo = row['Cultivo'];
+                    const area = parseFloat(row['Area Plantada']);
+                    if (cultivo && !isNaN(area)) {
+                        cultivoAreas[cultivo] = (cultivoAreas[cultivo] || 0) + area;
+                    }
+                }
+            });
+
+            const sortedCultivos = Object.entries(cultivoAreas)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            return {
+                labels: sortedCultivos.map(c => c[0]),
+                values: sortedCultivos.map(c => c[1])
+            };
+        }
+
+        function getTop5Municipios(data, cultivo, estado = null) {
+            const municipioAreas = {};
+            data.forEach(row => {
+                if (row['Ano'] == '2024' && row['Cultivo'] === cultivo && (!estado || row['Estado'] === estado)) {
+                    const municipio = row['Município'];
+                    const area = parseFloat(row['Area Plantada']);
+                    if (municipio && !isNaN(area)) {
+                        municipioAreas[municipio] = (municipioAreas[municipio] || 0) + area;
+                    }
+                }
+            });
+
+            const sortedMunicipios = Object.entries(municipioAreas)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 5);
+
+            return {
+                labels: sortedMunicipios.map(m => m[0]),
+                values: sortedMunicipios.map(m => m[1])
+            };
+        }
+
+        function updateBaseCharts() {
+            const selectedCultivo = baseCultivoFilter.value;
+
+            // Actualizar gráfico de histórico
+            let dataForHistory = fullData;
+            if (selectedCultivo) {
+                dataForHistory = fullData.filter(row => row.Cultivo === selectedCultivo);
+            }
+
+            const { labels, values } = aggregateDataByYear(dataForHistory);
+            baseHistoryChart.data.labels = labels;
+            baseHistoryChart.data.datasets[0].data = values;
+            baseHistoryChart.data.datasets[0].label = selectedCultivo
+                ? `Área Plantada de ${selectedCultivo} (Hectares)`
+                : 'Área Plantada Total (Hectares)';
+            baseHistoryChart.update();
+
+            // Actualizar gráfico de top estados
+            const topStatesData = getTop5StatesByYear(fullData, '2024', selectedCultivo);
+            baseTopStatesChart.data.labels = topStatesData.labels;
+            baseTopStatesChart.data.datasets[0].data = topStatesData.values;
+            baseTopStatesChart.update();
+        }
+
+        function updateMunicipioFilter() {
+            const selectedEstado = estadoFilter.value;
+
+            municipioFilter.innerHTML = '<option value="">Filtrar por Município</option>';
+
+            let municipiosToShow = fullData;
+            if (selectedEstado) {
+                municipiosToShow = fullData.filter(row => row.Estado === selectedEstado);
+            }
+
+            const municipios = [...new Set(municipiosToShow.map(row => row.Município).filter(m => m))].sort();
+
+            // Actualizar badge de municipios
+            document.getElementById('municipio-count').textContent = municipios.length;
+
+            municipios.forEach(m => {
+                const option = document.createElement('option');
+                option.value = m;
+                option.textContent = m;
+                municipioFilter.appendChild(option);
+            });
+        }
+
+        function updateFilteredCharts() {
+            const selectedEstado = estadoFilter.value;
+            const selectedMunicipio = municipioFilter.value;
+            const selectedCultivo = cultivoFilter.value;
+
+            // Si no hay filtros seleccionados, ocultar gráficos filtrados
+            if (!selectedEstado && !selectedMunicipio && !selectedCultivo) {
+                filteredCharts.style.opacity = '0';
+                setTimeout(() => {
+                    filteredCharts.style.display = 'none';
+                }, 300);
+                return;
+            }
+
+            if (filteredCharts.style.display === 'none') {
+                filteredCharts.style.display = 'grid';
+                filteredCharts.style.opacity = '0';
+                setTimeout(() => {
+                    filteredCharts.style.opacity = '1';
+                }, 10);
+            }
+
+            // Preparar datos para gráfico de líneas (histórico)
+            let filteredData = fullData;
+            let historyLabelParts = [];
+
+            if (selectedEstado) {
+                filteredData = filteredData.filter(row => row.Estado === selectedEstado);
+                historyLabelParts.push(selectedEstado);
+            }
+
+            if (selectedMunicipio) {
+                filteredData = filteredData.filter(row => row.Município === selectedMunicipio);
+                historyLabelParts.push(selectedMunicipio);
+            }
+
+            if (selectedCultivo) {
+                filteredData = filteredData.filter(row => row.Cultivo === selectedCultivo);
+                historyLabelParts.push(selectedCultivo);
+            }
+
+            // Actualizar gráfico de líneas
+            const { labels, values } = aggregateDataByYear(filteredData);
+            const hasData = values.length > 0 && values.some(v => v > 0);
+
+            if (!hasData) {
+                noDataMessage.style.display = 'block';
+                filteredHistoryCanvas.style.display = 'none';
+            } else {
+                noDataMessage.style.display = 'none';
+                filteredHistoryCanvas.style.display = 'block';
+
+                filteredHistoryTitle.textContent = `Histórico: ${historyLabelParts.join(' - ')}`;
+                filteredHistoryChart.data.labels = labels;
+                filteredHistoryChart.data.datasets[0].data = values;
+                filteredHistoryChart.data.datasets[0].label = `Área Plantada (Hectares)`;
+                filteredHistoryChart.update();
+            }
+
+            // Actualizar gráfico de barras según lógica
+            let barData;
+            let barTitle;
+
+            if (selectedCultivo) {
+                // Si hay cultivo seleccionado: Top 5 municipios
+                barData = getTop5Municipios(fullData, selectedCultivo, selectedEstado);
+                barTitle = `Top 5 Municipios - ${selectedCultivo} (2024)`;
+                if (selectedEstado) {
+                    barTitle = `Top 5 Municipios - ${selectedCultivo} en ${selectedEstado} (2024)`;
+                }
+            } else if (selectedEstado) {
+                // Si solo hay estado: Top 5 cultivos
+                barData = getTop5Cultivos(fullData, selectedEstado);
+                barTitle = `Top 5 Cultivos - ${selectedEstado} (2024)`;
+            } else {
+                // No debería llegar aquí, pero por si acaso
+                barData = { labels: [], values: [] };
+                barTitle = 'Desglose';
+            }
+
+            filteredBarTitle.textContent = barTitle;
+            filteredBarChart.data.labels = barData.labels;
+            filteredBarChart.data.datasets[0].data = barData.values;
+            filteredBarChart.update();
+        }
+
+        function initializeDashboard(data) {
+            fullData = data;
+            loader.style.display = 'none';
+            noDataMessage.style.display = 'none';
+            filteredCharts.style.display = 'none';
+
+            // Inicializar filtros
+            baseCultivoFilter.innerHTML = '<option value="">Todos los Cultivos</option>';
+            estadoFilter.innerHTML = '<option value="">Filtrar por Estado</option>';
+            municipioFilter.innerHTML = '<option value="">Filtrar por Município</option>';
+            cultivoFilter.innerHTML = '<option value="">Filtrar por Cultura</option>';
+
+            const estados = [...new Set(fullData.map(row => row.Estado).filter(e => e))].sort();
+            const municipios = [...new Set(fullData.map(row => row.Município).filter(m => m))].sort();
+            const cultivos = [...new Set(fullData.map(row => row.Cultivo).filter(c => c))].sort();
+
+            // Actualizar badges con conteos
+            document.getElementById('base-cultivo-count').textContent = cultivos.length;
+            document.getElementById('estado-count').textContent = estados.length;
+            document.getElementById('municipio-count').textContent = municipios.length;
+            document.getElementById('cultivo-count').textContent = cultivos.length;
+
+            // Poblar filtro base de cultivo
+            cultivos.forEach(c => {
+                const option = document.createElement('option');
+                option.value = c;
+                option.textContent = c;
+                baseCultivoFilter.appendChild(option);
+            });
+
+            // Poblar filtros detallados
+            estados.forEach(e => {
+                const option = document.createElement('option');
+                option.value = e;
+                option.textContent = e;
+                estadoFilter.appendChild(option);
+            });
+
+            municipios.forEach(m => {
+                const option = document.createElement('option');
+                option.value = m;
+                option.textContent = m;
+                municipioFilter.appendChild(option);
+            });
+
+            cultivos.forEach(c => {
+                const option = document.createElement('option');
+                option.value = c;
+                option.textContent = c;
+                cultivoFilter.appendChild(option);
+            });
+
+            // Habilitar filtros
+            baseCultivoFilter.disabled = false;
+            estadoFilter.disabled = false;
+            municipioFilter.disabled = false;
+            cultivoFilter.disabled = false;
+
+            // Actualizar KPIs y gráficos
+            updateKPIs();
+            updateBaseCharts();
+            updateFilteredCharts();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Inicializar gráficos base
+            baseHistoryChart = new Chart(baseHistoryCanvas.getContext('2d'), JSON.parse(JSON.stringify(lineChartConfig)));
+            baseTopStatesChart = new Chart(baseTopStatesCanvas.getContext('2d'), JSON.parse(JSON.stringify(barChartConfig)));
+
+            // Inicializar gráficos filtrados
+            filteredHistoryChart = new Chart(filteredHistoryCanvas.getContext('2d'), JSON.parse(JSON.stringify(lineChartConfig)));
+            filteredBarChart = new Chart(filteredBarCanvas.getContext('2d'), JSON.parse(JSON.stringify(barChartConfig)));
+
+            Papa.parse('datos_agro_estructurados_con_estado.csv', {
+                download: true,
+                header: true,
+                skipEmptyLines: true,
+                complete: (results) => {
+                    console.log("CSV carregado automaticamente da pasta.");
+                    initializeDashboard(results.data);
+                },
+                error: (err) => {
+                    loader.textContent = "Carga automática falhou. Por favor, selecione o arquivo CSV manualmente.";
+                    console.warn("Falha na carga automática (normal ao abrir sem um servidor web):", err);
+                }
+            });
+
+            fileInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    loader.textContent = 'Processando arquivo...';
+                    loader.style.display = 'block';
+                    Papa.parse(file, {
+                        header: true,
+                        skipEmptyLines: true,
+                        complete: (results) => {
+                            console.log("CSV carregado manualmente.");
+                            initializeDashboard(results.data);
+                        },
+                        error: (err) => {
+                            loader.textContent = "Erro ao processar o arquivo CSV selecionado.";
+                            console.error("Erro ao processar o arquivo manual:", err);
+                        }
+                    });
+                }
+            });
+
+            // Event listener para filtro base de cultivo
+            baseCultivoFilter.addEventListener('change', updateBaseCharts);
+
+            // Event listeners para filtros detallados
+            estadoFilter.addEventListener('change', () => {
+                const previousMunicipio = municipioFilter.value;
+                updateMunicipioFilter();
+                // Mantener la selección de municipio si sigue siendo válida para el nuevo estado
+                if (previousMunicipio && municipioFilter.querySelector(`option[value="${previousMunicipio}"]`)) {
+                    municipioFilter.value = previousMunicipio;
+                }
+                updateFilteredCharts();
+            });
+
+            municipioFilter.addEventListener('change', updateFilteredCharts);
+            cultivoFilter.addEventListener('change', updateFilteredCharts);
+
+            resetButton.addEventListener('click', () => {
+                estadoFilter.value = '';
+                municipioFilter.value = '';
+                cultivoFilter.value = '';
+                updateMunicipioFilter();
+                updateFilteredCharts();
+            });
+
+            exportButton.addEventListener('click', exportData);
+        });
+    </script>
+
+</body>
+</html>
